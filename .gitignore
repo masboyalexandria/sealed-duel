@@ -1,0 +1,10 @@
+node_modules/
+artifacts/
+cache/
+types/
+fhevmTemp/
+coverage/
+coverage.json
+dist/
+.env
+*.log

@@ -1,0 +1,27 @@
+{
+  "contract": "0xE211068418Fc18F686715eCeD457be950d23e507",
+  "alice": "0xDa73D520b61D41629ae133F4cf0C1d563eD85123",
+  "bob": "0xcf39848A07Af38f460Bfd53842C89B07575f7861",
+  "txs": {
+    "createDuel": "0x777ee49f4c83139b3647045457c04de6f0b96bc66afc0cc2bc08f8e65d52f3ab",
+    "joinDuel": "0x13d1134b204119e3cbd8cacf57396f76dbaebe83644e1bac65a179506795b8ab",
+    "playHouse": "0x06905bbb0431aed301dcc820fef55e42fd6f276b1a77349ccbc395c1c9446c84"
+  },
+  "pvp": {
+    "duelId": 2,
+    "moveA": 0,
+    "moveB": 2,
+    "outcome": 1,
+    "balA1": "1150",
+    "balB1": "800"
+  },
+  "house": {
+    "duelId": 3,
+    "moveA": 1,
+    "moveB": 0,
+    "outcome": 1,
+    "balA2": "1200",
+    "houseBankroll": "1000000"
+  },
+  "verifiedAt": "2026-12-07T23:26:24.915Z"
+}

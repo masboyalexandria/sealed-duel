@@ -1,0 +1,11 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "contract": "SealedDuel",
+  "address": "0xE211068418Fc18F686715eCeD457be950d23e507",
+  "deployTx": "0xbbadd62f831d5acb7236584b9d20bfb8a0af4f76241bfd0be0d70dfd42a3a9cc",
+  "blockNumber": 12291691,
+  "gasUsed": "13380781",
+  "deployer": "0xDa73D520b61D41629ae133F4cf0C1d563eD85123",
+  "deployedAt": "2026-12-07T23:14:26.027Z"
+}
