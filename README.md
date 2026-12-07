@@ -1,6 +1,6 @@
 # Sealed Duel — confidential rock-paper-scissors on the Zama Protocol
 
-**Play it on Sepolia:** https://sealed-duel.vercel.app
+**Play it on Sepolia:** https://masboyalexandria.github.io/sealed-duel/
 **Contract:** [`0xE211068418Fc18F686715eCeD457be950d23e507`](https://sepolia.etherscan.io/address/0xE211068418Fc18F686715eCeD457be950d23e507) (Sepolia, chain 11155111)
 
 Sealed Duel is a rock-paper-scissors duel where **moves stay encrypted until settlement**. It is built for the [Zama Developer Program Mainnet Season 5: Confidential Gaming](https://www.zama.org/post/zama-developer-program-mainnet-season-5-confidential-gaming) bounty — a game that only works because its state can stay encrypted.
@@ -15,7 +15,7 @@ On a transparent chain, rock-paper-scissors is broken: whoever moves second read
 
 ## How to play
 
-1. Open the [frontend](https://sealed-duel.vercel.app) and connect a Sepolia wallet (you need a little Sepolia ETH for gas).
+1. Open the [frontend](https://masboyalexandria.github.io/sealed-duel/) and connect a Sepolia wallet (you need a little Sepolia ETH for gas).
 2. Claim **1,000 free points** from the faucet (once per address). Your balance is an encrypted `euint32` — click *Decrypt my balance* to read it with an EIP-712 signature only you can produce.
 3. **Vs the house:** pick Rock/Paper/Scissors and a stake (1–1,000), seal your move, and play. The house move is drawn from encrypted on-chain randomness in the same transaction. Win pays 2×, draw refunds.
 4. **Vs a player:** open a duel with a sealed move and a stake, or accept an open duel. Before you join, the creator's escrowed stake is publicly provable on the page — you can verify they really staked. Settlement runs atomically when your move lands.
@@ -60,7 +60,7 @@ scripts/deploy.ts               deploy + write deployments/<network>.json
 scripts/sepolia-live-test.ts    full live Sepolia round-trip with assertions
 scripts/seed-open-duel.ts       seed one open duel for judges
 deployments/                    Sepolia addresses, tx hashes, live-test report
-front-end/                      static frontend (ethers v6 + Zama relayer SDK bundle)
+docs/ (GitHub Pages copy of front-end/)                      static frontend (ethers v6 + Zama relayer SDK bundle)
 ```
 
 ## Run it yourself
@@ -95,7 +95,7 @@ npx serve front-end
 - Built from the official [Zama FHEVM Hardhat template](https://github.com/zama-ai/fhevm-hardhat-template) (`@fhevm/solidity` 0.11, `@fhevm/hardhat-plugin` 0.4, `@zama-fhe/relayer-sdk` 0.4).
 - Points are an internal encrypted ledger (free test points, no monetary value). The design maps directly onto an ERC-7984 confidential token for stakes; the internal ledger keeps the demo playable end-to-end today without a token faucet dependency.
 - Gas on Sepolia (measured): `createDuel` ≈ 1.5M, `joinDuel` (settlement) ≈ 3.9M, `playHouse` ≈ 5.0M — FHE comparisons and encrypted randomness dominate, as expected.
-- The relayer SDK browser bundle is vendored under `front-end/vendor/relayer-sdk/` (official `@zama-fhe/relayer-sdk@0.4.1` bundle) so the static site is fully self-contained.
+- The relayer SDK browser bundle is vendored under `docs/ (GitHub Pages copy of front-end/)vendor/relayer-sdk/` (official `@zama-fhe/relayer-sdk@0.4.1` bundle) so the static site is fully self-contained.
 
 ## License
 

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sealed Duel — Confidential Rock-Paper-Scissors on Zama FHE</title>
+<meta name="description" content="A rock-paper-scissors duel where moves stay encrypted until settlement. Built on the Zama Protocol (FHEVM), live on Sepolia." />
+<link rel="stylesheet" href="style.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%2312121f'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='%23f5c518'%3E%3F%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">?</div>
+    <div>
+      <div class="brand-name">Sealed Duel</div>
+      <div class="brand-sub">Confidential rock-paper-scissors · Zama FHE · Sepolia</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="netBadge" class="badge badge-warn">Sepolia testnet</span>
+    <button id="connectBtn" class="btn btn-primary">Connect wallet</button>
+  </div>
+</header>
+
+<main>
+  <!-- First screen: the game, the proof, and the way in -->
+  <section class="hero">
+    <h1>Your move is sealed.<br/>Nobody can peek. Not even the house.</h1>
+    <p class="hero-lede">
+      On a transparent chain, rock-paper-scissors is broken: the second player just reads
+      the first player's move. In Sealed Duel both moves are <strong>FHE ciphertexts</strong> —
+      the contract compares them while encrypted, pays the winner, and only then reveals
+      the moves so <strong>anyone can verify the result</strong>.
+    </p>
+    <div class="steps">
+      <div class="step"><span class="step-n">1</span><div><strong>Seal</strong><br/>Pick a move. It is encrypted in your browser before it ever leaves it.</div></div>
+      <div class="step"><span class="step-n">2</span><div><strong>Duel</strong><br/>The contract settles with FHE comparisons — no reveal step anyone can refuse.</div></div>
+      <div class="step"><span class="step-n">3</span><div><strong>Reveal &amp; verify</strong><br/>Moves become publicly decryptable. Recompute the winner yourself, right here.</div></div>
+    </div>
+    <div class="hero-proof" id="heroProof">
+      <span class="proof-label">Live on Sepolia</span>
+      <span id="heroProofText">Loading contract state…</span>
+    </div>
+  </section>
+
+  <section class="grid">
+    <!-- Wallet / balance -->
+    <div class="card" id="walletCard">
+      <h2>Your sealed bankroll</h2>
+      <p class="muted">Balances are encrypted points (euint32). Only you can decrypt yours — opponents see the stake of a duel, never your bankroll.</p>
+      <div class="balance-row">
+        <div>
+          <div class="balance-label">Your balance</div>
+          <div class="balance-value" id="balanceValue">🔒 encrypted</div>
+        </div>
+        <div>
+          <div class="balance-label">House bankroll (public)</div>
+          <div class="balance-value" id="houseValue">…</div>
+        </div>
+      </div>
+      <div class="row gap">
+        <button id="faucetBtn" class="btn" disabled>Claim 1,000 free points</button>
+        <button id="decryptBalanceBtn" class="btn" disabled>Decrypt my balance</button>
+      </div>
+      <p class="hint" id="walletHint">Connect a Sepolia wallet to play. No wallet? You can still watch and verify every duel below.</p>
+    </div>
+
+    <!-- Play vs house -->
+    <div class="card arena" id="houseCard">
+      <h2>Play vs the house</h2>
+      <p class="muted">The house move is drawn from encrypted on-chain randomness in the same transaction that settles — it never sees your move and cannot re-roll. Win pays 2×.</p>
+      <div class="moves" id="houseMoves">
+        <button class="move" data-move="0"><span class="move-icon">✊</span>Rock</button>
+        <button class="move" data-move="1"><span class="move-icon">✋</span>Paper</button>
+        <button class="move" data-move="2"><span class="move-icon">✌️</span>Scissors</button>
+      </div>
+      <div class="row gap stake-row">
+        <label>Stake <input id="houseStake" type="number" min="1" max="1000" value="50" /></label>
+        <div class="chips">
+          <button class="chip" data-stake="10">10</button>
+          <button class="chip" data-stake="50">50</button>
+          <button class="chip" data-stake="100">100</button>
+          <button class="chip" data-stake="250">250</button>
+        </div>
+      </div>
+      <button id="playHouseBtn" class="btn btn-primary btn-big" disabled>Seal my move &amp; play</button>
+      <div class="reveal" id="houseReveal" hidden>
+        <div class="reveal-cards">
+          <div class="flip" id="revealYou"><div class="flip-inner"><div class="flip-front">?</div><div class="flip-back"></div></div><span>You</span></div>
+          <div class="vs">vs</div>
+          <div class="flip" id="revealHouse"><div class="flip-inner"><div class="flip-front">?</div><div class="flip-back"></div></div><span>House</span></div>
+        </div>
+        <div class="reveal-result" id="houseResult"></div>
+        <div class="reveal-verify" id="houseVerify"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PvP -->
+  <section class="card">
+    <h2>Player vs player</h2>
+    <p class="muted">Open a duel with a sealed move, or accept someone else's. The creator's escrow is publicly provable before you join — you can check they really staked. Settlement is atomic when the second move lands.</p>
+    <div class="pvp-create">
+      <div class="moves small" id="pvpMoves">
+        <button class="move" data-move="0"><span class="move-icon">✊</span>Rock</button>
+        <button class="move" data-move="1"><span class="move-icon">✋</span>Paper</button>
+        <button class="move" data-move="2"><span class="move-icon">✌️</span>Scissors</button>
+      </div>
+      <label>Stake <input id="pvpStake" type="number" min="1" max="1000" value="100" /></label>
+      <button id="createDuelBtn" class="btn btn-primary" disabled>Open a sealed duel</button>
+    </div>
+    <h3>Open duels</h3>
+    <div id="openDuels" class="duel-list"><p class="muted">Loading…</p></div>
+    <h3>Recent settled duels — verify them yourself</h3>
+    <div id="settledDuels" class="duel-list"><p class="muted">Loading…</p></div>
+    <button id="refreshBtn" class="btn">Refresh duels</button>
+  </section>
+
+  <!-- Fairness -->
+  <section class="card">
+    <h2>Why this is fair — and why it needs FHE</h2>
+    <div class="fair-grid">
+      <div>
+        <h3>Impossible on a transparent chain</h3>
+        <p>With plaintext moves, whoever moves second wins by reading the chain. Commit-reveal schemes fix that only by adding a reveal step a losing player can refuse. Here the moves are ciphertexts from the start and settlement is atomic — there is nothing to refuse.</p>
+      </div>
+      <div>
+        <h3>What stays encrypted</h3>
+        <p>Moves (<code>euint8</code>) until settlement; bankrolls (<code>euint32</code>) forever — only the owner can user-decrypt theirs. The one deliberate disclosure is an open duel's escrow amount, so joiners can verify cover before staking.</p>
+      </div>
+      <div>
+        <h3>Verifiable fairness</h3>
+        <p>The winner is computed by FHE comparisons inside the contract. House moves come from <code>FHE.randEuint32() mod 3</code> drawn on-chain. After settlement, moves, outcome and payouts are publicly decryptable — this page recomputes the winner in your browser and flags any mismatch.</p>
+      </div>
+      <div>
+        <h3>Provable house solvency</h3>
+        <p>The house bankroll is publicly decryptable at all times. You don't trust that the house can pay — you read it.</p>
+      </div>
+    </div>
+    <p class="contract-line">
+      Contract: <a id="contractLink" href="#" target="_blank" rel="noopener"><code id="contractAddr"></code></a>
+      · Source &amp; tests: <a href="https://github.com/masboyalexandria/sealed-duel" target="_blank" rel="noopener">github.com/masboyalexandria/sealed-duel</a>
+      · Built with the <a href="https://docs.zama.org" target="_blank" rel="noopener">Zama Protocol</a> for Developer Program Mainnet Season 5: Confidential Gaming.
+    </p>
+  </section>
+</main>
+
+<footer>
+  <p>Sealed Duel is a testnet demo. Points are free test points with no monetary value. Play responsibly — the only thing at stake is bragging rights.</p>
+</footer>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="vendor/ethers.umd.min.js"></script>
+<script src="vendor/relayer-sdk/relayer-sdk-js.umd.cjs"></script>
+<script src="app.js"></script>
+</body>
+</html>
