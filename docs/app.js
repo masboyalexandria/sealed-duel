@@ -552,7 +552,10 @@ async function main() {
   $("decryptBalanceBtn").addEventListener("click", showBalance);
   $("playHouseBtn").addEventListener("click", playHouse);
   $("createDuelBtn").addEventListener("click", createDuel);
-  $("refreshBtn").addEventListener("click", refreshDuels);
+  $("refreshBtn").addEventListener("click", () => {
+    refreshHouse().catch(() => {});
+    refreshDuels().catch(() => {});
+  });
 
   refreshHouse().catch(() => {});
   refreshDuels().catch(() => {});
