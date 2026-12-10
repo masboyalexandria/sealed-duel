@@ -471,9 +471,8 @@ async function refreshDuels() {
             el.innerHTML = `Escrow proof: decrypting… (${s}s — first load is slow) · creator's move is sealed 🔒`;
           }
         });
-        settledRows.forEach((row) => {
-          const v = row.querySelector(".duel-verify");
-          if (v && v.textContent.startsWith("Revealing")) v.textContent = `Revealing… (${s}s — first load is slow)`;
+        settledEl.querySelectorAll(".duel-verify").forEach((v) => {
+          if (v.textContent.startsWith("Revealing")) v.textContent = `Revealing… (${s}s — first load is slow)`;
         });
       };
       let clearAll = null;
@@ -493,18 +492,21 @@ async function refreshDuels() {
             el.innerHTML = `Escrow proof: <span class="verified">${esc.toLocaleString()} pts locked ✓</span> · creator's move is sealed 🔒`;
           }
         }
-        for (const { id, d } of settled.slice(0, 8)) {
+        settled.slice(0, 8).forEach(({ id, d }, idx) => {
           const mA = Number(clearAll[d.moveA]), mB = Number(clearAll[d.moveB]), oc = Number(clearAll[d.outcome]);
           const ok = expectedOutcome(mA, mB) === oc;
           const winner = oc === 0 ? "Draw" : oc === 1 ? `${short(d.playerA)} wins` : `${d.vsHouse ? "House" : short(d.playerB)} wins`;
-          const row = settledRows.get(id);
-          if (row) {
-            row.innerHTML += `<div class="duel-verify">${MOVES[mA].icon} ${MOVES[mA].name} vs ${MOVES[mB].icon} ${MOVES[mB].name} → <strong>${winner}</strong> · payouts ${clearAll[d.payoutA].toLocaleString()} / ${clearAll[d.payoutB].toLocaleString()} pts · ${ok ? '<span class="verified">✓ recomputed in your browser</span>' : "⚠ mismatch"}</div>`;
+          // Query the live row: innerHTML += during row building invalidates
+          // element references captured earlier.
+          const rowEl = settledEl.children[idx];
+          const v = rowEl && rowEl.querySelector(".duel-verify");
+          if (v) {
+            v.innerHTML = `${MOVES[mA].icon} ${MOVES[mA].name} vs ${MOVES[mB].icon} ${MOVES[mB].name} → <strong>${winner}</strong> · payouts ${clearAll[d.payoutA].toLocaleString()} / ${clearAll[d.payoutB].toLocaleString()} pts · ${ok ? '<span class="verified">✓ recomputed in your browser</span>' : "⚠ mismatch"}`;
           }
-        }
+        });
       } else {
-        settledRows.forEach((row) => {
-          row.innerHTML += '<div class="duel-verify">Reveal unavailable right now — tap Refresh.</div>';
+        settledEl.querySelectorAll(".duel-verify").forEach((v) => {
+          v.textContent = "Reveal unavailable right now — tap Refresh.";
         });
       }
     }
