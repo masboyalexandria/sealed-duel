@@ -140,8 +140,15 @@ async function runDecryptQueue() {
       const inst = await initFhevm();
       const res = await inst.publicDecrypt(batch);
       for (const h of batch) decryptCache[h] = BigInt(res.clearValues[h]);
+      const dbgOk = $("debugError");
+      if (dbgOk) dbgOk.hidden = true;
     } catch (e) {
       console.warn(e);
+      const dbg = $("debugError");
+      if (dbg) {
+        dbg.hidden = false;
+        dbg.textContent = "Decryption error: " + ((e && (e.shortMessage || e.message)) || String(e)).slice(0, 300);
+      }
       decryptWaiters = decryptWaiters.filter((w) => {
         if (w.handles.some((h) => batch.includes(h) && !(h in decryptCache))) {
           w.reject(e);
