@@ -154,7 +154,36 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="vendor/ethers.umd.min.js"></script>
-<script src="vendor/relayer-sdk/relayer-sdk-js.umd.cjs?v=7"></script>
-<script src="app.js?v=7"></script>
+<script>
+window.__errlog = [];
+function __logErr(s) {
+  window.__errlog.push(s);
+  var el = document.getElementById("debugError");
+  if (el) { el.hidden = false; el.textContent = window.__errlog.join(" | ").slice(0, 900); }
+}
+(function () {
+  var of = window.fetch;
+  window.fetch = function (input, init) {
+    var url = (typeof input === "string" ? input : (input && input.url) || String(input));
+    return of.call(this, input, init).then(function (r) {
+      if (!r.ok) __logErr("FETCH " + r.status + " " + url);
+      return r;
+    }, function (e) { __logErr("FETCH-FAIL " + url + " " + (e && e.message)); throw e; });
+  };
+  var OW = window.Worker;
+  window.Worker = function (url, opts) {
+    var w = new OW(url, opts);
+    w.addEventListener("error", function (e) { __logErr("WORKER-ERR " + String(url).slice(0, 120) + " " + (e.message || "")); });
+    return w;
+  };
+  window.Worker.prototype = OW.prototype;
+  window.addEventListener("error", function (e) { __logErr("PAGE-ERR " + (e.message || "").slice(0, 160)); });
+  document.addEventListener("DOMContentLoaded", function () {
+    if (window.__errlog.length) __logErr("");
+  });
+})();
+</script>
+<script src="vendor/relayer-sdk/relayer-sdk-js.umd.cjs?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

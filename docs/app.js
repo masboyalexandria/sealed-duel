@@ -147,7 +147,8 @@ async function runDecryptQueue() {
       const dbg = $("debugError");
       if (dbg) {
         dbg.hidden = false;
-        dbg.textContent = "Decryption error: " + ((e && (e.shortMessage || e.message)) || String(e)).slice(0, 300);
+        dbg.textContent = "Decryption error: " + ((e && (e.shortMessage || e.message)) || String(e)).slice(0, 300) +
+          ((window.__errlog && window.__errlog.length) ? " || " + window.__errlog.join(" | ").slice(0, 600) : "");
       }
       decryptWaiters = decryptWaiters.filter((w) => {
         if (w.handles.some((h) => batch.includes(h) && !(h in decryptCache))) {
