@@ -114,12 +114,74 @@ async function initFhevm() {
   return fhevm;
 }
 
-async function publicDecrypt(handles) {
-  const inst = await initFhevm();
-  const res = await inst.publicDecrypt(handles);
+// Public decryption goes through the Zama relayer, whose first call for a
+// fresh handle set can take minutes (measured 276s on Sepolia) while later
+// calls take seconds. So: batch every handle into ONE relayer call, cache
+// results, never abandon an in-flight call to start over, and report
+// progress instead of timing out.
+const decryptCache = {};
+const decryptQueue = new Set();
+let decryptWaiters = [];
+let decryptRunning = false;
+
+function pickDecrypted(handles) {
   const out = {};
-  for (const h of handles) out[h] = BigInt(res.clearValues[h]);
+  for (const h of handles) out[h] = decryptCache[h];
   return out;
+}
+
+async function runDecryptQueue() {
+  if (decryptRunning) return;
+  decryptRunning = true;
+  while (decryptQueue.size) {
+    const batch = [...decryptQueue];
+    decryptQueue.clear();
+    try {
+      const inst = await initFhevm();
+      const res = await inst.publicDecrypt(batch);
+      for (const h of batch) decryptCache[h] = BigInt(res.clearValues[h]);
+    } catch (e) {
+      console.warn(e);
+      decryptWaiters = decryptWaiters.filter((w) => {
+        if (w.handles.some((h) => batch.includes(h) && !(h in decryptCache))) {
+          w.reject(e);
+          return false;
+        }
+        return true;
+      });
+    }
+    decryptWaiters = decryptWaiters.filter((w) => {
+      if (w.handles.every((h) => h in decryptCache)) {
+        w.resolve(pickDecrypted(w.handles));
+        return false;
+      }
+      return true;
+    });
+  }
+  decryptRunning = false;
+}
+
+function publicDecrypt(handles) {
+  const missing = handles.filter((h) => !(h in decryptCache));
+  if (!missing.length) return Promise.resolve(pickDecrypted(handles));
+  return new Promise((resolve, reject) => {
+    decryptWaiters.push({ handles, resolve, reject });
+    missing.forEach((h) => decryptQueue.add(h));
+    runDecryptQueue();
+  });
+}
+
+// Await a promise while reporting elapsed time, so slow relayer calls show
+// honest progress instead of a frozen "decrypting…".
+async function awaitWithProgress(promise, onTick) {
+  const start = Date.now();
+  let settled = false;
+  promise.then(() => (settled = true), () => (settled = true));
+  while (!settled) {
+    await Promise.race([promise.catch(() => {}), new Promise((r) => setTimeout(r, 15000))]);
+    if (!settled && onTick) onTick(Math.round((Date.now() - start) / 1000));
+  }
+  return promise;
 }
 
 async function encryptMove(move) {
@@ -165,16 +227,22 @@ function duelIdFromReceipt(receipt, eventName) {
 }
 
 async function refreshHouse() {
-  $("houseValue").textContent = "loading…";
-  for (let attempt = 0; attempt < 6; attempt++) {
+  $("houseValue").textContent = "decrypting…";
+  for (let attempt = 0; attempt < 8; attempt++) {
     try {
       const handle = await readCall((c) => c.getHouseBankroll(), "bankroll read");
-      const clear = (await withTimeout(publicDecrypt([handle]), 60000, "bankroll decrypt"))[handle];
+      const clear = (
+        await awaitWithProgress(publicDecrypt([handle]), (s) => {
+          $("houseValue").textContent =
+            s < 45 ? "decrypting…" : `decrypting… (${s}s — first load is slow)`;
+        })
+      )[handle];
       $("houseValue").textContent = `${clear.toLocaleString()} pts`;
       return clear;
     } catch (e) {
       console.warn(e);
-      if (attempt < 5) await new Promise((r) => setTimeout(r, 8000));
+      $("houseValue").textContent = "decrypting… (retrying)";
+      if (attempt < 7) await new Promise((r) => setTimeout(r, 10000));
     }
   }
   $("houseValue").textContent = "unavailable — tap Refresh";
@@ -342,11 +410,12 @@ async function refreshDuels() {
   const openEl = $("openDuels"), settledEl = $("settledDuels");
   try {
     const next = Number(await readCall((c) => c.nextDuelId(), "duel count"));
+    const batchContract = readContract; // pin the RPC that just answered
     const ids = [];
     for (let i = next - 1; i >= Math.max(0, next - 30); i--) ids.push(i);
     // One failed duel read must not blank the whole list.
     const results = await Promise.allSettled(
-      ids.map(async (i) => ({ id: i, d: await readCall((c) => c.getDuel(i), `duel ${i}`) })),
+      ids.map(async (i) => ({ id: i, d: await withTimeout(batchContract.getDuel(i), 10000, `duel ${i}`) })),
     );
     const duels = results.filter((r) => r.status === "fulfilled").map((r) => r.value);
     if (!duels.length && ids.length) throw new Error("all duel reads failed");
@@ -380,33 +449,57 @@ async function refreshDuels() {
       settledRows.set(id, settledEl.children[settledEl.children.length - 1].querySelector(".duel-main"));
     }
 
-    // Escrow proofs for open duels (publicly decryptable by design).
-    if (open.length) {
-      try {
-        const handles = open.map(({ d }) => d.escrowA);
-        const escrowClear = await withTimeout(publicDecrypt(handles), 60000, "escrow decrypt");
+    // Escrow proofs + reveals: ONE batched relayer call for every handle,
+    // with progress text while the (slow) first decryption runs.
+    const revealHandles = settled
+      .slice(0, 8)
+      .flatMap(({ d }) => [d.moveA, d.moveB, d.outcome, d.payoutA, d.payoutB]);
+    const escrowHandles = open.map(({ d }) => d.escrowA);
+    const allHandles = [...escrowHandles, ...revealHandles];
+    if (allHandles.length) {
+      const slowNote = (s) => {
+        if (s < 45) return;
+        openEl.querySelectorAll("[data-escrow]").forEach((el) => {
+          if (el.textContent.includes("decrypting…")) {
+            el.innerHTML = `Escrow proof: decrypting… (${s}s — first load is slow) · creator's move is sealed 🔒`;
+          }
+        });
+        settledRows.forEach((row) => {
+          const v = row.querySelector(".duel-verify");
+          if (v && v.textContent.startsWith("Revealing")) v.textContent = `Revealing… (${s}s — first load is slow)`;
+        });
+      };
+      let clearAll = null;
+      for (let attempt = 0; attempt < 4 && !clearAll; attempt++) {
+        try {
+          clearAll = await awaitWithProgress(publicDecrypt(allHandles), slowNote);
+        } catch (e) {
+          console.warn(e);
+          await new Promise((r) => setTimeout(r, 10000));
+        }
+      }
+      if (clearAll) {
         for (const { id, d } of open) {
           const el = openEl.querySelector(`[data-escrow="${id}"]`);
-          const esc = escrowClear[d.escrowA];
+          const esc = clearAll[d.escrowA];
           if (el && esc !== undefined) {
             el.innerHTML = `Escrow proof: <span class="verified">${esc.toLocaleString()} pts locked ✓</span> · creator's move is sealed 🔒`;
           }
         }
-      } catch (e) { console.warn(e); }
-    }
-
-    // Reveals for settled duels + in-browser verification.
-    for (const { id, d } of settled.slice(0, 8)) {
-      let extra = '<div class="duel-verify">Reveal unavailable right now.</div>';
-      try {
-        const clear = await withTimeout(publicDecrypt([d.moveA, d.moveB, d.outcome, d.payoutA, d.payoutB]), 60000, "reveal decrypt");
-        const mA = Number(clear[d.moveA]), mB = Number(clear[d.moveB]), oc = Number(clear[d.outcome]);
-        const ok = expectedOutcome(mA, mB) === oc;
-        const winner = oc === 0 ? "Draw" : oc === 1 ? `${short(d.playerA)} wins` : `${d.vsHouse ? "House" : short(d.playerB)} wins`;
-        extra = `<div class="duel-verify">${MOVES[mA].icon} ${MOVES[mA].name} vs ${MOVES[mB].icon} ${MOVES[mB].name} → <strong>${winner}</strong> · payouts ${clear[d.payoutA].toLocaleString()} / ${clear[d.payoutB].toLocaleString()} pts · ${ok ? '<span class="verified">✓ recomputed in your browser</span>' : "⚠ mismatch"}</div>`;
-      } catch (e) { console.warn(e); }
-      const row = settledRows.get(id);
-      if (row) row.innerHTML += extra;
+        for (const { id, d } of settled.slice(0, 8)) {
+          const mA = Number(clearAll[d.moveA]), mB = Number(clearAll[d.moveB]), oc = Number(clearAll[d.outcome]);
+          const ok = expectedOutcome(mA, mB) === oc;
+          const winner = oc === 0 ? "Draw" : oc === 1 ? `${short(d.playerA)} wins` : `${d.vsHouse ? "House" : short(d.playerB)} wins`;
+          const row = settledRows.get(id);
+          if (row) {
+            row.innerHTML += `<div class="duel-verify">${MOVES[mA].icon} ${MOVES[mA].name} vs ${MOVES[mB].icon} ${MOVES[mB].name} → <strong>${winner}</strong> · payouts ${clearAll[d.payoutA].toLocaleString()} / ${clearAll[d.payoutB].toLocaleString()} pts · ${ok ? '<span class="verified">✓ recomputed in your browser</span>' : "⚠ mismatch"}</div>`;
+          }
+        }
+      } else {
+        settledRows.forEach((row) => {
+          row.innerHTML += '<div class="duel-verify">Reveal unavailable right now — tap Refresh.</div>';
+        });
+      }
     }
   } catch (e) {
     console.warn(e);
@@ -437,6 +530,7 @@ function wireMovePicker(containerId, setter) {
 
 async function main() {
   makeReadContract();
+  initFhevm().catch(() => {}); // warm the FHE SDK while reads run
   $("contractAddr").textContent = CONTRACT;
   $("contractLink").href = `${EXPLORER}/address/${CONTRACT}`;
 
