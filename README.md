@@ -1,6 +1,6 @@
 # Sealed Duel — confidential rock-paper-scissors on the Zama Protocol
 
-**Play it on Sepolia:** https://masboyalexandria.github.io/sealed-duel/
+**▶ Live demo — play it on Sepolia:** https://masboyalexandria.github.io/sealed-duel/
 **Contract:** [`0xE211068418Fc18F686715eCeD457be950d23e507`](https://sepolia.etherscan.io/address/0xE211068418Fc18F686715eCeD457be950d23e507) (Sepolia, chain 11155111)
 
 Sealed Duel is a rock-paper-scissors duel where **moves stay encrypted until settlement**. It is built for the [Zama Developer Program Mainnet Season 5: Confidential Gaming](https://www.zama.org/post/zama-developer-program-mainnet-season-5-confidential-gaming) bounty — a game that only works because its state can stay encrypted.
